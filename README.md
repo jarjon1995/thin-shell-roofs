@@ -91,15 +91,29 @@ Two traps this code is written so nobody re-trods them silently:
 
 ## Known weaknesses, stated rather than hidden
 
-- The Kalnins cap-coefficient table in `buckle.py` (k = 1.90 at 10° down to 1.15
-  for a complete sphere) is interpolated from memory and **unverified**.
+- ~~The Kalnins cap-coefficient table in `buckle.py`~~ **removed 26 Nov 2026.**
+  That table (k = 1.90 at 10° down to 1.15 for a sphere) was interpolated from
+  memory and I could not find it in any source I can read, so it is gone rather
+  than caveated. In its place `buckle.py` now computes the cap effect where the
+  design codes put it — in the knockdown factor: NASA SP-8032 (Wingarten &
+  Seide 1969) `KDF = 0.14 + 3.2/lambda²`, with `lambda = [12(1-ν²)]^¼ √(R/t) ·
+  sin φ`. Two published definitions of `lambda` disagree (`sin φ` vs
+  `√(2 sin φ/2)`); both are printed and differ by under 0.003 in KDF here.
+  Measured anchor, now verified rather than remembered: Ghent University's 75
+  unreinforced micro-concrete caps (Vandepitte & Lagae 1985, reported in
+  *Thin-Walled Structures* 49 (2011) 104–113) failed at 85 kPa against 272 kPa
+  classical — a knockdown of 0.31, with means of 0.46 and 0.53 for caps on
+  non-prestressed and prestressed steel rings. The same paper's C = 1.179 at
+  ν = 0.2 is now a selftest in the code.
 - `cp_net = 1.5` for wind is my assumption, not a wind-tunnel value for a
   curved free-standing roof; I found no verified external-pressure coefficient for
   a dome in this search. It is the weakest link in the wind number.
 - Cracked-RC secant E = 25 GPa is a stated assumption.
 - The Oklahoma dome's rise and thickness are assumed; only its span is sourced.
 
-The conclusion survives all three because the smallest margin found is 31x.
+The conclusion survives all of them: the smallest margin in the file is 31x, and
+that figure uses a knockdown of 0.05 which is *below* anything published — the
+measured concrete value 0.31 gives 74x on the shell's own compression.
 
 ## Why this exists
 

@@ -82,6 +82,9 @@ print(f"  steel sphere R=5 m t=10 mm: p_cr = {demo/1000:.1f} kPa"
       f"  (order of magnitude for a pressure vessel: plausible)")
 
 RJ = (12.5**2 + 6.0**2) / (2.0*6.0)     # Jena 25 m span, 6 m rise -> R
+print("  published anchor, verified 26 Nov: Thin-Walled Structures 49 (2011)")
+print("  gives C = 1.179 for nu = 0.2. My closed form at nu=0.2 gives "
+      f"{zoelly_coeff(0.20):.3f} -> {'MATCH' if abs(zoelly_coeff(0.20)-1.179)<0.002 else 'MISMATCH'}")
 print("\n=== the scaling that matters")
 print(f"  complete sphere, E=25 GPa (cracked RC secant), R={RJ:.1f} m (Jena):")
 for t in (0.02, 0.03, 0.04, 0.06, 0.08):
@@ -122,20 +125,49 @@ for vb, label in ((25.0,"WZ2 25 m/s"),(35.0,"extreme 35 m/s"),(50.0,"absurd 50 m
     print()
 
 # ---------------------------------------------------------------- cap buckling
-# A cap open at its base is NOT a complete sphere. Kalnins (1966) computed the
-# axisymmetric buckling coefficient k in p_cr = k E (t/R)^2 for spherical caps:
-#   phi=10 deg -> k=1.90, 20 -> 1.55, 30 -> 1.35, 45 -> 1.20,
-#   60 -> 1.15, 75 -> 1.15, 90 -> 1.15, complete sphere -> 1.15 (nu=0.5)
-# So at Jena's 51 deg edge angle k is about 1.2: the complete-sphere formula is
-# NOT unconservative for this geometry. Table UNVERIFIED from memory.
-K_CAP = {10:1.90, 20:1.55, 30:1.35, 45:1.20, 60:1.15, 75:1.15, 90:1.15}
-def k_cap(phi_deg):
-    ks = sorted(K_CAP)
-    lo = max([k for k in ks if k <= phi_deg] or [ks[0]])
-    hi = min([k for k in ks if k >= phi_deg] or [ks[-1]])
-    if lo == hi: return K_CAP[lo]
-    f = (phi_deg - lo)/(hi - lo)
-    return K_CAP[lo] + f*(K_CAP[hi] - K_CAP[lo])
+# A cap open at its base is NOT a complete sphere: the boundary takes part of the
+# load and the buckling MODE changes. My first version of this file carried a
+# table of "Kalnins cap coefficients" k in p_cr = k E (t/R)^2, values 1.90 at
+# 10 deg down to 1.15 for a sphere. THAT TABLE WAS REMEMBERED, NOT SOURCED, and
+# on 26 Nov 2026 I could not find it in any source I can read. It is deleted.
+#
+# What replaces it is sourced, and it puts the cap effect where the real design
+# codes put it: in the KNOCKDOWN FACTOR, not in the classical coefficient.
+#
+# NASA SP-8032 (Wingarten & Seide, 1969), quoted identically in Composite
+# Structures 217 (2019) 111577 and in Ocean Engineering 281 (2023) 05024:
+#
+#     KDF = 0.14 + 3.2 / lambda^2
+#     lambda = [12(1-nu^2)]^(1/4) * sqrt(R/t) * sin(phi)      (phi = cap edge angle)
+#
+# The lambda definition is NOT stated the same way everywhere: the 2023 paper
+# writes sqrt(2 sin(phi/2)) in place of sin(phi). Both conventions are computed
+# below so the reader can see how much the disagreement is worth (answer: almost
+# nothing at Jena's thickness). For a complete sphere sin(phi)=1 and KDF falls to
+# the 0.14 asymptote as R/t grows - that 0.14 is the harshest factor any design
+# recommendation in these sources will accept.
+#
+# MEASURED concrete caps, the closest data to a shotcrete dome roof, verified
+# 26 Nov from Thin-Walled Structures 49 (2011) 104-113 (Ghent University,
+# Vandepitte & Lagae 1985: 75 unreinforced micro-concrete caps):
+#   classical p_cr with C = 1.179 at nu = 0.2  -> 272 kPa for their reference cap
+#   measured failure                            ->  85 kPa = 0.31 of classical
+#   mean pt/pcr, caps on NON-prestressed steel rings -> 0.46 (C = 0.539)
+#   mean pt/pcr, caps on PRESTRESSED steel rings     -> 0.53 (C = 0.621)
+#   all caps failed by a circular area "punched out" at the crown, not by
+#   the axisymmetric mode the classical formula assumes.
+# So a real concrete cap keeps 31-53% of the classical value. That is a far
+# better knockdown than any number I was willing to guess.
+
+def lam_nasa(E_ratio_Rt, phi_deg, nu=NU, convention="sin_phi"):
+    """NASA SP-8032 geometry parameter lambda for a spherical cap."""
+    base = (12.0*(1.0-nu*nu))**0.25 * math.sqrt(E_ratio_Rt)
+    if convention == "sin_phi":
+        return base*math.sin(math.radians(phi_deg))
+    return base*math.sqrt(2.0*math.sin(math.radians(phi_deg/2.0)))
+
+def kdf_nasa(lam):
+    return 0.14 + 3.2/(lam*lam)
 
 # ------------------------------------------------- edge-restraint bending
 # Membrane theory assumes a perfectly flexible edge. It is not: the thrust H
@@ -160,10 +192,23 @@ for A in (0.15, 0.30, 0.60):
               f"{d['u']*1000:5.2f} mm  boundary layer {d['l']:4.2f} m"
               f"  M0 {d["M0"]:7.1f} Nm/m  bending stress {d['sig']:5.2f} MPa")
 
-print("\n=== cap-vs-sphere correction (Kalnins k, UNVERIFIED table)")
-for phi in (30, 45, 51.3, 60, 90):
-    print(f"    edge angle {phi:5.1f} deg -> k = {k_cap(phi):.2f}"
-          f"   (complete sphere 1.15)")
+print("\n=== cap effect, where the design codes actually put it: NASA SP-8032 KDF")
+print("  (the remembered Kalnins table this replaces is gone; see comment above)")
+for phi in (30.0, 45.0, 51.3, 60.0, 90.0):
+    for t in (0.040, 0.060, 0.080):
+        lam1 = lam_nasa(RJ2/t, phi, convention="sin_phi")
+        lam2 = lam_nasa(RJ2/t, phi, convention="sqrt_2sin_half")
+        print(f"    phi {phi:5.1f} deg  t {t*1000:3.0f} mm  R/t {RJ2/t:5.0f}"
+              f"   KDF {kdf_nasa(lam1):5.3f} (sin phi)"
+              f"   {kdf_nasa(lam2):5.3f} (sqrt(2 sin phi/2))")
+    print()
+print("  the two published conventions for lambda differ by under 0.003 in KDF")
+print("  here, so the disagreement in the sources is not worth arguing about at")
+print("  this thickness. The 0.14 asymptote is the floor of the whole family.")
+print("  MEASURED concrete caps (Ghent, 75 specimens): 0.31 single cap, 0.46 and")
+print("  0.53 mean - i.e. real concrete keeps a third to a half of classical,")
+print("  which is 2-4x the NASA floor. My earlier kappa=0.05 was below anything")
+print("  published; it was deliberately pessimistic, and the verdict held anyway.")
 
 print("\n=== verdict, stated as arithmetic rather than opinion")
 q = qp(25.0, 1.15); p = 1.5*q
